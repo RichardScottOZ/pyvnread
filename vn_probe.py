@@ -150,8 +150,8 @@ def batch_triage(input_dir: Path, report_path: Path) -> None:
         except Exception as e:
             out, ok = f"ERROR: {e}", False
 
-        magic = next((l.split(":", 1)[1].strip() for l in out.splitlines() if l.startswith("Magic:")), "—") if ok else "ERROR"
-        entropy = next((l.split(":", 1)[1].strip() for l in out.splitlines() if l.startswith("Entropy")), "—") if ok else "—"
+        magic = next((ln.split(":", 1)[1].strip() for ln in out.splitlines() if ln.startswith("Magic:")), "—") if ok else "ERROR"
+        entropy = next((ln.split(":", 1)[1].strip() for ln in out.splitlines() if ln.startswith("Entropy")), "—") if ok else "—"
         rows.append((str(rel), f.suffix.lower(), f"{size_kb:,.1f} KB", magic, entropy))
         details.append((str(rel), out))
         print(f"  [{'OK' if ok else 'ERR'}] {rel} ({size_kb:,.1f} KB)")
@@ -247,7 +247,7 @@ def parse_arch(path: Path, out_path: Path | None = None) -> None:
 
     print(f"  Extracted {len(rows):,} XYZ coordinate line(s) across {group_id:,} contiguous group(s).")
     if rows:
-        xs, ys, zs, _ = zip(*rows)
+        xs, ys, zs, _ = zip(*rows, strict=True)
         print(f"  X range: [{min(xs):.3f}, {max(xs):.3f}] | Y: [{min(ys):.3f}, {max(ys):.3f}] | Z: [{min(zs):.3f}, {max(zs):.3f}]")
 
     if out_path is not None and rows:
@@ -388,7 +388,7 @@ def raw_to_ply(path: Path, out_ply: Path, offset: int = 0, dtype: str = "float64
     if not pts:
         print("No finite XYZ points found.")
         return
-    xs, ys, zs = zip(*pts)
+    xs, ys, zs = zip(*pts, strict=True)
     ply_type = "double" if dtype == "float64" else "float"
     with out_ply.open("w", encoding="utf-8") as f:
         f.write(f"ply\nformat ascii 1.0\nelement vertex {len(pts)}\nproperty {ply_type} x\nproperty {ply_type} y\nproperty {ply_type} z\nend_header\n")
@@ -517,17 +517,28 @@ def main() -> None:
     p_idx.add_argument("--vert-stride", type=int, default=None)
 
     a = p.parse_args()
-    if a.cmd == "triage": triage(a.file)
-    elif a.cmd == "batch-triage": batch_triage(a.input, a.report)
-    elif a.cmd == "parse-dsf": parse_dsf(a.file)
-    elif a.cmd == "parse-bdf": parse_bdf(a.file)
-    elif a.cmd == "parse-arch": parse_arch(a.file, a.out)
-    elif a.cmd == "strings": dump_strings(a.file, a.min)
-    elif a.cmd == "diff": diff_files(a.file_a, a.file_b)
-    elif a.cmd == "carve-zlib": carve_zlib(a.file, a.out, a.min_size)
-    elif a.cmd == "hunt": hunt_coords(a.file, a.value, a.tol)
-    elif a.cmd == "hunt-dir": hunt_dir(a.dir, a.value, a.tol, a.unaligned)
-    elif a.cmd == "raw-to-ply": raw_to_ply(a.file, a.out, a.offset, a.dtype, a.count, a.stride, a.big_endian)
+    if a.cmd == "triage":
+        triage(a.file)
+    elif a.cmd == "batch-triage":
+        batch_triage(a.input, a.report)
+    elif a.cmd == "parse-dsf":
+        parse_dsf(a.file)
+    elif a.cmd == "parse-bdf":
+        parse_bdf(a.file)
+    elif a.cmd == "parse-arch":
+        parse_arch(a.file, a.out)
+    elif a.cmd == "strings":
+        dump_strings(a.file, a.min)
+    elif a.cmd == "diff":
+        diff_files(a.file_a, a.file_b)
+    elif a.cmd == "carve-zlib":
+        carve_zlib(a.file, a.out, a.min_size)
+    elif a.cmd == "hunt":
+        hunt_coords(a.file, a.value, a.tol)
+    elif a.cmd == "hunt-dir":
+        hunt_dir(a.dir, a.value, a.tol, a.unaligned)
+    elif a.cmd == "raw-to-ply":
+        raw_to_ply(a.file, a.out, a.offset, a.dtype, a.count, a.stride, a.big_endian)
     elif a.cmd == "index-hunt":
         index_hunt(
             a.file, a.num_verts, a.min_tris, a.dtype, a.big_endian,
