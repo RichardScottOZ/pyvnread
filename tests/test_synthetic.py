@@ -14,12 +14,14 @@ from pyvnread import (
     UnseenTracker,
     decompress_vulz,
     extract_dgd_polylines,
+    is_vulcan_grid,
     is_vulz,
     lzf_decompress,
     read_00t,
     read_arch_d,
     read_bmf,
     read_dg1,
+    read_grid,
     read_isis,
 )
 from pyvnread.unseen import scan_path
@@ -422,3 +424,92 @@ def test_read_arch_d_and_dg1_and_privacy_scanner(tmp_path: Path) -> None:
     for forbidden in ("SECRET", "PIT_MAP", "GATE", "744919", "5913853", "OREZONE"):
         assert forbidden not in report
     assert "CLEAN" in report
+
+
+def _build_synthetic_grid(
+    nx: int = 4,
+    ny: int = 3,
+    x_min: float = 500000.0,
+    y_min: float = 7000000.0,
+    dx: float = 25.0,
+    dy: float = 50.0,
+    n_data_points: int = 1,
+) -> bytes:
+    x_max = x_min + (nx - 1) * dx
+    y_max = y_min + (ny - 1) * dy
+    hdr = bytearray(0x58)
+    hdr[0x00:0x10] = b"SYNTH_SEAM.SFG  "
+    hdr[0x10:0x1D] = b"14Sep20210705"
+    hdr[0x1D:0x20] = b"MTC"
+    struct.pack_into(">4d", hdr, 0x20, x_min, x_max, y_min, y_max)
+    struct.pack_into(">2I", hdr, 0x40, nx * ny, n_data_points)
+    struct.pack_into(">2f", hdr, 0x48, dx, dy)
+    struct.pack_into(">2I", hdr, 0x50, nx, ny)
+    body = bytearray(hdr)
+    for iy in range(ny):
+        for ix in range(nx):
+            z = 100.0 + 2.0 * ix + 10.0 * iy
+            if ix == 3 and iy == 2:
+                flag = 0  # masked
+                z = -10.0
+            elif ix in (0, 1) and iy in (0, 1):
+                flag = -1  # data-constrained control node (still active!)
+            else:
+                flag = 1
+            body.extend(struct.pack(">fi", z, flag))
+    return bytes(body)
+
+
+def test_read_grid_raw_vulz_sampling_and_ascii_export(tmp_path: Path) -> None:
+    raw = _build_synthetic_grid()
+    p_raw = tmp_path / "seam_floor.sfg"
+    p_raw.write_bytes(raw)
+    p_vz = tmp_path / "topo.tpg"
+    p_vz.write_bytes(_wrap_vulz(raw, codec=4, version=2))
+
+    assert is_vulcan_grid(p_raw) is True
+    assert is_vulcan_grid(p_vz) is True
+    assert is_vulcan_grid(b"not a grid") is False
+
+    trk = UnseenTracker()
+    g_raw = read_grid(p_raw, tracker=trk)
+    g_vz = read_grid(p_vz, tracker=trk)
+
+    for g, comp in [(g_raw, False), (g_vz, True)]:
+        assert g.compressed is comp
+        assert g.name == "SYNTH_SEAM.SFG"
+        assert g.timestamp == "14Sep20210705"
+        assert g.method_tag == "MTC"
+        assert g.nx == 4 and g.ny == 3
+        assert g.n_nodes == 12
+        assert g.n_data_points == 1
+        assert g.n_valid == 11  # includes both flag==1 (7) and flag==-1 (4)
+        assert g.n_masked == 1
+        assert g.n_control_nodes == 4
+        assert g.eof_remainder_bytes == 0
+        # Active control node (flag == -1) is NOT treated as NaN
+        assert math.isclose(g.value_at(0, 0), 100.0, rel_tol=1e-6)
+        assert g.flag_at(0, 0) == -1
+        # Masked node (flag == 0) returns NaN by default, raw value if masked_as_nan=False
+        assert math.isnan(g.value_at(3, 2))
+        assert math.isclose(g.value_at(3, 2, masked_as_nan=False), -10.0, rel_tol=1e-6)
+        # Bilinear sampling on linear plane z = 100 + 2*ix + 10*iy is exact
+        s_mid = g.sample(500000.0 + 12.5, 7000000.0 + 25.0)
+        assert s_mid is not None and math.isclose(s_mid, 106.0, rel_tol=1e-6)
+        # Sampling in a cell touching the masked corner returns None
+        assert g.sample(500000.0 + 62.5, 7000000.0 + 75.0) is None
+        # Bounds exclude masked sentinel (-10.0)
+        assert g.bounds == ((500000.0, 500075.0), (7000000.0, 7000100.0), (100.0, 124.0))
+
+    assert trk.total_events == 0
+    assert trk.total_remainder_bytes == 0
+
+    # Esri ASCII Grid export (North-to-South row order)
+    asc = g_raw.to_ascii_grid(tmp_path / "seam_floor.asc", nodata=-9999.0)
+    lines = asc.read_text(encoding="utf-8").splitlines()
+    assert lines[0].startswith("ncols") and lines[0].endswith("4")
+    assert lines[1].startswith("nrows") and lines[1].endswith("3")
+    # First data row is iy=2 (North edge), ending with masked -9999
+    assert lines[7].split() == ["120", "122", "124", "-9999"]
+    # Last data row is iy=0 (South edge)
+    assert lines[9].split() == ["100", "102", "104", "106"]

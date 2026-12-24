@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pyvnread"
 version = "0.1.0"
-description = "Clean-room, read-only pure-Python readers for Maptek Vulcan (.00t, .bmf, .isis, .arch_d, .dg1, vulZ) formats"
+description = "Clean-room, read-only pure-Python readers for Maptek Vulcan (.00t, .bmf, .isis, .srg/.sfg/.tkg/.tpg grids, .arch_d, .dg1, vulZ) formats"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"

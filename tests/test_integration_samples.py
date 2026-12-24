@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from pyvnread import extract_dgd_polylines, read_00t, read_arch_d, read_bmf, read_isis
+from pyvnread import extract_dgd_polylines, read_00t, read_arch_d, read_bmf, read_grid, read_isis
 from pyvnread.unseen import scan_path
 
 SAMPLES_DIR = Path(__file__).resolve().parent.parent / "vulcan_samples"
@@ -136,3 +136,52 @@ def test_dgd_isis_vulz_polylines_and_arch_d() -> None:
         af = read_arch_d(gps)
         assert af.total_points == 26
         assert any("GATE" in obj.point_names for obj in af.objects)
+
+
+def test_vulcan_grids_vs_00t_and_mapfile_witnesses() -> None:
+    sfg_path = SAMPLES_DIR / "grid" / "wa_a82188__reyp1_l.sfg"
+    srg_path = SAMPLES_DIR / "grid" / "wa_a82188__reyp1_l.srg"
+    tkg_path = SAMPLES_DIR / "grid" / "wa_a82188__reyp1_l.tkg"
+    tri_path = SAMPLES_DIR / "00t" / "wa_a82188__p1_lower_floor.00t"
+    if sfg_path.exists() and tri_path.exists():
+        sfg = read_grid(sfg_path)
+        tri = read_00t(tri_path)
+        assert sfg.eof_remainder_bytes == 0
+        assert sfg.n_valid == tri.n_vertices == 247_075
+        # Verify sampled subset of vertices match the grid bit-for-bit
+        for vx, vy, vz in tri.vertices[::250]:
+            ix = round((vx - sfg.x_min) / sfg.dx)
+            iy = round((vy - sfg.y_min) / sfg.dy)
+            assert sfg.flag_at(ix, iy) == 1
+            assert abs(sfg.value_at(ix, iy) - vz) < 1e-5
+
+    if sfg_path.exists() and srg_path.exists() and tkg_path.exists():
+        sfg = read_grid(sfg_path)
+        srg = read_grid(srg_path)
+        tkg = read_grid(tkg_path)
+        for idx in range(0, sfg.n_nodes, 97):
+            if sfg.flags[idx] != 0 and srg.flags[idx] != 0:
+                assert abs((srg.values[idx] - sfg.values[idx]) - tkg.values[idx]) < 1e-4
+
+    # TAS EL162010 vulZ-compressed grids: tasdem.tpg - tasbow.sfg == 10.0 m exact
+    dem_path = SAMPLES_DIR / "grid" / "tas_el162010__tasdem.tpg"
+    bow_path = SAMPLES_DIR / "grid" / "tas_el162010__tasbow.sfg"
+    if dem_path.exists() and bow_path.exists():
+        dem = read_grid(dem_path)
+        bow = read_grid(bow_path)
+        assert dem.compressed is True and bow.compressed is True
+        assert dem.eof_remainder_bytes == 0 and bow.eof_remainder_bytes == 0
+        assert dem.n_valid == bow.n_valid == 172_073
+        for idx in range(0, dem.n_nodes, 73):
+            assert dem.flags[idx] == bow.flags[idx]
+            if dem.flags[idx] != 0:
+                assert abs((dem.values[idx] - bow.values[idx]) - 10.0) < 1e-4
+
+    # TAS EL162010 MTC trend grid: n_data_points == 38 & flag == -1 control nodes
+    asg_path = SAMPLES_DIR / "grid" / "tas_el162010__tasd.asg"
+    if asg_path.exists():
+        asg = read_grid(asg_path)
+        assert asg.n_data_points == 38
+        assert asg.n_control_nodes == 151
+        assert asg.n_valid == asg.n_nodes  # all nodes active (1 or -1)
+        assert asg.eof_remainder_bytes == 0

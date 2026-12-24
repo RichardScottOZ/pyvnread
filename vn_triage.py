@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Fast directory triage summary for Maptek Vulcan files (.00t, .bmf, .isis, .arch_d, .dg1)."""
+"""Fast directory triage summary for Maptek Vulcan files (.00t, .bmf, .isis, grids, .arch_d, .dg1)."""
 
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
 
-from pyvnread import read_00t, read_arch_d, read_bmf, read_dg1, read_isis
+from pyvnread import VULCAN_GRID_EXTS, is_vulcan_grid, read_00t, read_arch_d, read_bmf, read_dg1, read_grid, read_isis
 
-TARGET_EXTS = {".00t", ".bmf", ".isis", ".arch_d", ".dg1"}
+TARGET_EXTS = {".00t", ".bmf", ".isis", ".arch_d", ".dg1"} | set(VULCAN_GRID_EXTS)
 
 
 def triage_directory(target: Path) -> None:
@@ -43,6 +43,13 @@ def triage_directory(target: Path) -> None:
             elif ext == ".dg1":
                 dg = read_dg1(fp)
                 print(f"  [dg1     ] {rel:53s} {sz_kb:9.1f} KB | project={dg.project_name!r} design={dg.design_database!r}")
+            elif ext in VULCAN_GRID_EXTS and is_vulcan_grid(fp):
+                g = read_grid(fp)
+                tag = "vulZ" if g.compressed else "raw"
+                print(
+                    f"  [grid/{tag:4s}] {rel:51s} {sz_kb:9.1f} KB | "
+                    f"{g.nx}x{g.ny} ({g.dx:g}x{g.dy:g}) valid={g.n_valid:,d}/{g.n_nodes:,d} ctrl={g.n_control_nodes:4d} rem={g.eof_remainder_bytes}B"
+                )
         except Exception as exc:
             print(f"  [ERROR   ] {rel:53s} {sz_kb:9.1f} KB | {type(exc).__name__}: {exc}")
 

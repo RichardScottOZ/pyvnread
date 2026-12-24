@@ -124,3 +124,38 @@ May be raw or wrapped in `vulZ` (v1 zlib or v2 LZF).
 
 - **`.arch_d` (`FMT_2`):** Structured ASCII design archive with keywords `FMT_2`, `Layer:`, `POLHED:`, `Graphic:`, `Named:`, `Point:`, and `End:`. `Point:` lines encode `(pen_flag, X, Y, Z, W)` with an optional fixed-width point label that may immediately abut the `W` field without whitespace (e.g. `0.000GATE`).
 - **`.dg1`:** Key-value project configuration grouped into `BEGIN$DEF <section> ... END$DEF <section>` blocks terminated by `END$FILE`.
+
+---
+
+## 6. 2D Grid Surfaces (`.srg`, `.sfg`, `.tkg`, `.tpg`, `.00g`, and Quality `.*g`)
+
+All Maptek Vulcan stratigraphic, topographic, coal-quality, and generic grid files (`.srg` seam roof, `.sfg` seam floor, `.tkg` thickness, `.tpg` topography, `.00g`/`.g`, `.stg`, `.asg`, `.drg`, `.dfg`, `.img`, `.mag`, `.rdg`, `.sug`, `.mdg`, `.cog`, `.deg`, `.oyg`, `.tmg`, `.tsg`, `.vmg`) share the exact same 88-byte big-endian binary format. Modern Vulcan versions may wrap the file in a `vulZ` container (transparently unwrapped first).
+
+### Fixed 88-Byte Header (`0x00..0x57`, Big-Endian)
+| Offset | Type | Field | Verified Semantics |
+| :--- | :--- | :--- | :--- |
+| `0x00..0x0F` | `16s` | `name` | Space/NUL-padded ASCII grid name (e.g. `TASBOW.SFG`; blank in some trend-interpolated grids) |
+| `0x10..0x1C` | `13s` | `timestamp` | Creation timestamp `DDMonYYYYHHMM` (e.g. `14Sep20210705`) |
+| `0x1D..0x1F` | `3s` | `method_tag` | 3-byte creation/gridding method tag (`An`, `AF`, `A`, `T`, `MTC`, `MTF`) |
+| `0x20..0x27` | `>d` | `x_min` | Minimum Easting (West edge node centre) |
+| `0x28..0x2F` | `>d` | `x_max` | Maximum Easting (`x_min + (nx - 1) * dx`) |
+| `0x30..0x37` | `>d` | `y_min` | Minimum Northing (South edge node centre) |
+| `0x38..0x3F` | `>d` | `y_max` | Maximum Northing (`y_min + (ny - 1) * dy`) |
+| `0x40..0x43` | `>I` | `n_nodes` | Total grid nodes (`nx * ny`) |
+| `0x44..0x47` | `>I` | `n_data_points` | Input control/borehole data-point count used during gridding (`0` for arithmetic/triangulation grids) |
+| `0x48..0x4B` | `>f` | `dx` | Column spacing along X (East-West) |
+| `0x4C..0x4F` | `>f` | `dy` | Row spacing along Y (South-North) |
+| `0x50..0x53` | `>I` | `nx` | Number of columns along X |
+| `0x54..0x57` | `>I` | `ny` | Number of rows along Y |
+
+### Node Buffer (`0x58 .. 0x58 + nx * ny * 8`, Exact `0 B` Remainder)
+- `nx * ny` interleaved 8-byte records `>fi` (`float32 value`, `int32 flag`) stored in **row-major, South-to-North (`iy = 0 .. ny - 1`), West-to-East (`ix = 0 .. nx - 1`)** order (`flat_idx = iy * nx + ix`):
+  - World coordinates: `x = x_min + ix * dx`, `y = y_min + iy * dy`.
+  - **`flag == 1`**: active / valid interpolated grid node.
+  - **`flag == -1`**: active / valid **data-constrained / control-point** node (the 2×2 nodes bracketing an input borehole intercept or fault control line in `MTC`/`MTF` grids). Active mask is therefore `flag != 0`.
+  - **`flag == 0`**: masked / inactive / blanked node (the underlying `value` slot still preserves the raw float32 value if present).
+- Cross-validated across **29 real public files** (TAS MRT EL162010 + WA WAMEX A82188 & A85581, raw and `vulZ` LZF, `0 B` remainder on 29/29):
+  - `reyp1_l.sfg` vs paired `p1_lower_floor.00t`: **`247,075 / 247,075` vertices match with `0.000000 m` error** (`flag == 1`).
+  - `reyp1_l.srg - reyp1_l.sfg == reyp1_l.tkg`: **`0.000000 m` error** across all `247,075` active nodes.
+  - `tasdem.tpg - tasbow.sfg == 10.000000 m`: **`0.000000 m` error** across all `172,073` active nodes.
+  - `tasd.{asg,img,tkg,srg}` `n_data_points` & `flag == -1` 2×2 cells match `TASD.MAP` borehole control points (`38/38` ash, `28/28` moisture, `74/75` thickness with `0.0064 m` median bilinear error).

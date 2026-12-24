@@ -3,11 +3,11 @@
 > [!IMPORTANT]
 > **Clean-Room & Non-Affiliation Notice**
 >
-> `pyvnread` is an independent, **clean-room**, **read-only** open-source Python project for reading legacy and modern **Maptek Vulcan** geological & mine-planning data files (`.00t`, `.bmf`, `.isis`, `.dgd.isis`, `.arch_d`, `.dg1`, and `vulZ` containers) archived in public government mineral-exploration repositories.
+> `pyvnread` is an independent, **clean-room**, **read-only** open-source Python project for reading legacy and modern **Maptek Vulcan** geological & mine-planning data files (`.00t`, `.bmf`, `.isis`, `.dgd.isis`, `.srg`/`.sfg`/`.tkg`/`.tpg`/`.00g` & quality `.*g` 2D grid surfaces, `.arch_d`, `.dg1`, and `vulZ` containers) archived in public government mineral-exploration repositories.
 >
 > - **Not affiliated with or endorsed by Maptek.** "Maptek" and "Vulcan" are trademarks of Maptek Pty Ltd or its subsidiaries.
 > - **Zero proprietary software or code used.** All format documentation and parsing logic were derived strictly by inspecting publicly archived statutory government exploration filings (Western Australia DMIRS WAMEX, Geological Survey of Victoria GSV, Geological Survey of Queensland GSQ, Mineral Resources Tasmania MRT) — with no Maptek Vulcan installation, SDK, binaries, or decompilation.
-> - **Strictly read-only.** This repository reads public geological data and exports it to open scientific formats (`.obj`, `.csv`, `.parquet`, `.vtp`, `.vtu`, `.geoh5`); it does not write, create, or modify proprietary Vulcan files.
+> - **Strictly read-only.** This repository reads public geological data and exports it to open scientific formats (`.obj`, `.asc`, `.csv`, `.parquet`, `.vtp`, `.vtu`, `.vti`, `.vts`, `.geoh5`); it does not write, create, or modify proprietary Vulcan files.
 > - **No warranties / archival & interoperability use only.** Provided under the MIT License as-is for data preservation, geoscientific research, and open-data interoperability.
 
 ---
@@ -34,14 +34,22 @@ Three distinct Maptek Vulcan binary formats from the same deposit co-registered 
 
 ![Vulcan validation summary across 00t, dgd.isis, and 2.58M BMF blocks](examples/figures/vulcan_validation_summary.png)
 
+### 4. 2D Stratigraphic, Topographic & Coal-Quality Grid Surfaces (`.srg`, `.sfg`, `.tkg`, `.tpg`, `.00g`, `.*g`)
+Decoded across **28 real public grid files** (25 raw + 3 `vulZ` LZF across WA WAMEX A82188, WA WAMEX A85581, and TAS MRT EL16/2010 — **0 B remainder on 28/28**):
+- **WA WAMEX A82188 `reyp1_l.sfg` ↔ `p1_lower_floor.00t`:** **`247,075 / 247,075`** active grid nodes match the paired `.00t` triangulation vertices with **`0.000000 m`** max error; **`reyp1_l.srg − reyp1_l.sfg == reyp1_l.tkg`** to `0.000000 m`.
+- **TAS MRT EL16/2010 (`vulZ` LZF + MTC trend grids):** `tasdem.tpg − tasbow.sfg == 10.000000 m` across all 172,073 active nodes; `tasd.asg` `n_data_points = 38` and 2×2 `flag = -1` data-constrained cells align directly with `TASD.MAP` borehole ash intercepts.
+
+![Vulcan 2D grid surfaces validation showcase](examples/figures/vulcan_grid_surfaces_showcase.png)
+
 ---
 
 ## Supported Formats & Verification Status
 
 | Extension / Container | Format Description | Status | Verified Public Corpus | Open Export Targets |
 | :--- | :--- | :--- | :--- | :--- |
-| **`vulZ` (v1 & v2)** | Transparent 4-level 256-way radix-tree compressed container (`codec=2` zlib, `codec=4` pure-Python LZF) | **Supported** | 8 files (6 `.00t` LZF + 2 `.dgd.isis` zlib) | Transparently unwrapped |
-| **`.00t` (raw & `vulZ`)** | Vulcan 3D triangulation (big-endian `>3d` vertices, 1-based triangles, little-endian typed property dictionary footer) | **Supported (0 B tail)** | 27 files (21 raw + 6 `vulZ` LZF, VIC + WA) | `.obj`, `.vtp`, `.geoh5` |
+| **`vulZ` (v1 & v2)** | Transparent 4-level 256-way radix-tree compressed container (`codec=2` zlib, `codec=4` pure-Python LZF) | **Supported** | 11 files (6 `.00t` LZF + 3 grid LZF + 2 `.dgd.isis` zlib) | Transparently unwrapped |
+| **`.00t` (raw & `vulZ`)** | Vulcan 3D triangulation (big-endian `>3d` vertices, 1-based triangles, little-endian typed property dictionary footer) | **Supported (0 B tail)** | 29 files (23 raw + 6 `vulZ` LZF, VIC + WA) | `.obj`, `.vtp`, `.geoh5` |
+| **`.srg` / `.sfg` / `.tkg` / `.tpg` / `.00g` (and `.*g`, raw & `vulZ`)** | Vulcan 2D regular grid surfaces (88 B big-endian header, South-to-North row-major `>fi` float32 values + active/control/masked flags `1 / -1 / 0`) | **Supported (0 B tail)** | 28 files (25 raw + 3 `vulZ` LZF, WA + TAS; 247,075-vert `.00t` witness `0.000000 m` err) | `.asc`, `.csv`, `.parquet`, `.obj`, `.vti`, `.vts`, `.geoh5` |
 | **`.bmf` (`TBMS2.0`)** | Extended Vulcan block model (2056 B page-tree VFS, JSON-like metadata, sparse columnar radix trees, `namedshort`/`namedint` translation tables, 3D orientation) | **Supported (0 B tail)** | 4 models (**2,256,463 blocks**; Munda 430,364 rows 100% CSV-verified) | `.csv`, `.parquet`, `.vtu`, `.geoh5` |
 | **`.bmf` (Classic)** | Legacy fixed-record Vulcan block model (`0x118` header, multi-schema voxel sub-blocking, 4×4 transform matrix, big-endian variables) | **Supported (0 B tail)** | 2 models (**326,694 blocks**, 55 vars, Rocklea `.00t` witness) | `.csv`, `.parquet`, `.vtu`, `.geoh5` |
 | **`.isis` (raw & `vulZ`)** | Self-describing `ISIS_DSN:01.05` & `01.06` databases (`.dhd`/`.dhd2`/`.dhs`/`.geo`/`.clg`/`.cmp` drilling & composites, plus `.dgd.isis` 3D design DBs) | **Supported (0 B tail)** | 7 databases (**2,064,561 records**, QLD + WA; Rocklea 7/7 tables 100% CSV-verified) | `.csv`, `.parquet`, `.vtp`, `.geoh5` |
@@ -73,11 +81,17 @@ pip install -e ".[export,dev]"
 ## Python API Quick Start
 
 ```python
-from pyvnread import extract_dgd_polylines, read_00t, read_arch_d, read_bmf, read_dg1, read_isis
+from pyvnread import extract_dgd_polylines, read_00t, read_arch_d, read_bmf, read_dg1, read_grid, read_isis
 
 # 1. Vulcan .00t triangulation (uncompressed or vulZ-compressed)
 tri = read_00t("vulcan_samples/00t/wa_rocklea12__fe48_03.00t")
 print(tri.compressed, tri.n_vertices, "verts,", tri.n_triangles, "tris, props:", len(tri.properties))
+
+# 1b. Vulcan 2D grid surface (.srg/.sfg/.tkg/.tpg/.00g/etc., raw or vulZ-compressed)
+grid = read_grid("vulcan_samples/grid/tas_el162010__tasdem.tpg")
+print(grid.nx, "x", grid.ny, "valid:", grid.n_valid, "bounds:", grid.bounds)
+z_at_pt = grid.sample(585000.0, 5380000.0)
+grid.to_ascii_grid("out/tasdem.asc")  # zero-dependency Esri ASCII Grid export
 
 # 2. Vulcan .bmf block model (Extended TBMS2.0 or Classic)
 bm = read_bmf("vulcan_samples/bmf/wa_munda19__munda_260919.bmf")
@@ -135,6 +149,11 @@ python vn_convert.py vulcan_samples/isis/wa_a087055__rtpdmh.dgd.isis -o out/rtpd
 
 # .arch_d ASCII design archive -> VTP, GeoH5, Parquet, or CSV
 python vn_convert.py vulcan_samples/arch_d/vic_el4020__geol.qrc.arch_d -o out/geol_qrc.vtp
+
+# 2D grid surfaces (.srg/.sfg/.tkg/.tpg/.00g/etc.) -> Esri ASCII Grid (.asc), Parquet, CSV, OBJ, VTI/VTS, or GeoH5 Grid2D
+python vn_convert.py vulcan_samples/grid/tas_el162010__tasdem.tpg -o out/tasdem.asc
+python vn_convert.py vulcan_samples/grid/wa_a82188__reyp1_l.sfg -o out/reyp1_l.vts
+python vn_convert.py vulcan_samples/grid/wa_a82188__reyp1_l.sfg -o out/reyp1_l.geoh5
 ```
 
 ### 4. Privacy-Safe Structural Scanner (`pyvnread.unseen`)

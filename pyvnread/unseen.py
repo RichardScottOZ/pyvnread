@@ -16,10 +16,11 @@ from pathlib import Path
 from ._tracker import UnseenTracker
 from .ascii_formats import read_arch_d, read_dg1
 from .block_model import read_bmf
+from .grid import VULCAN_GRID_EXTS, is_vulcan_grid, read_grid
 from .isis import read_isis
 from .triangulation import read_00t
 
-SUPPORTED_EXTS = {".00t", ".bmf", ".isis", ".arch_d", ".dg1"}
+SUPPORTED_EXTS = {".00t", ".bmf", ".isis", ".arch_d", ".dg1"} | set(VULCAN_GRID_EXTS)
 
 
 def scan_path(target: str | Path, tracker: UnseenTracker | None = None) -> UnseenTracker:
@@ -44,6 +45,8 @@ def scan_path(target: str | Path, tracker: UnseenTracker | None = None) -> Unsee
                 read_arch_d(fp, tracker=trk)
             elif ext == ".dg1":
                 read_dg1(fp, tracker=trk)
+            elif ext in VULCAN_GRID_EXTS and is_vulcan_grid(fp):
+                read_grid(fp, tracker=trk)
         except Exception as exc:
             trk.record("parse_error", f"{ext}:{type(exc).__name__}")
 

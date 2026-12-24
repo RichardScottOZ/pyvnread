@@ -113,6 +113,30 @@ def extract_members(
                 ext = os.path.splitext(bn)[1].lower().lstrip(".") or "other"
                 if ext in ("00t", "bmf", "isis", "isix", "arch_d", "dg1", "map"):
                     sub = ext
+                elif ext in (
+                    "srg",
+                    "sfg",
+                    "tkg",
+                    "tpg",
+                    "00g",
+                    "g",
+                    "stg",
+                    "asg",
+                    "drg",
+                    "dfg",
+                    "img",
+                    "mag",
+                    "rdg",
+                    "sug",
+                    "mdg",
+                    "cog",
+                    "deg",
+                    "oyg",
+                    "tmg",
+                    "tsg",
+                    "vmg",
+                ):
+                    sub = "grid"
                 elif ext in ("dxf", "csv", "tab", "pdf", "txt"):
                     sub = "witnesses"
                 else:
@@ -208,6 +232,58 @@ def main() -> None:
         "https://geodocsget.dmirs.wa.gov.au/api/GeoDocsGet?filekey=a7ffc582-eabc-4ab2-9795-9b3eb82bfd47-klfn7tqab1gbkugewysgn3qw1ptzjz0r3tja91a3",
         lambda n: n.lower().endswith((".isis", ".isix", ".dg1")) or "ore_mm_grida_1.00t" in n.lower(),
         max_files=8,
+    )
+
+    # 9. WA WAMEX A82188 Rey Coal: .sfg/.srg/.tkg/.stg/.00g grids + paired p1_lower_floor.00t witness
+    extract_members(
+        out_dir,
+        "wa_a82188",
+        "https://geodocsget.dmirs.wa.gov.au/api/GeoDocsGet?filekey=4542bff4-563e-4bba-92cf-7ac0087b8399-9syl57p2d6ynm81zs5x6gant8akfvbmi3ufp34fs",
+        lambda n: (
+            n.lower().startswith("best grids 24-10-08/new folder/reyp1_l.")
+            or n.lower() in {
+                "best grids 24-10-08/p1_lower_floor.00t",
+                "rey_vulcan grids_surfaces_vulcanfiles/reyp1_raw_ash.00g",
+                "best grids 24-10-08/new folder/reyp1_u_c.srg",
+            }
+        ),
+        max_files=8,
+    )
+
+    # 10. WA WAMEX A85581 Salmon Gums: .sfg/.srg/.tpg/.asg/.deg/.tsg/.cog coal structure & quality grids
+    extract_members(
+        out_dir,
+        "wa_a85581",
+        "https://geodocsget.dmirs.wa.gov.au/api/GeoDocsGet?filekey=93bf632b-7605-4595-bb0c-fb8dc143dfc7-ki0ociyaye0hma2bm1f01ol17jwiy85hkwd1juah",
+        lambda n: os.path.basename(n).lower() in {
+            "salgl1.sfg",
+            "salgl1.srg",
+            "salgl1.cog",
+            "salgl2.sfg",
+            "salgl2.srg",
+            "salgl2.asg",
+            "saltopo.tpg",
+        },
+        max_files=8,
+    )
+
+    # 11. TAS MRT EL162010: raw + vulZ LZF grids (.sfg, .srg, .tkg, .tpg, .asg, .drg, .img) + TASD.MAP witness
+    extract_members(
+        out_dir,
+        "tas_el162010",
+        "https://www.mrt.tas.gov.au/mrtdoc/3d_model/944706_1/EL162010_202110_42_GEOLOGICAL_MODEL.zip",
+        lambda n: os.path.basename(n).lower() in {
+            "tasbow.sfg",
+            "tasdem.tpg",
+            "tasd.srg",
+            "tasd.tkg",
+            "tasd.asg",
+            "tasd.drg",
+            "tasd.img",
+            "tasd.map",
+        },
+        max_files=10,
+        delay=1.5,
     )
 
 
